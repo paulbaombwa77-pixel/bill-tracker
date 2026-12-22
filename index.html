@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bill & Budget Tracker</title>
+<style>
+  :root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--danger:#f87171;--ok:#4ade80}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
+  .wrap{max-width:900px;margin:0 auto;padding:20px}
+  h1{margin:0 0 4px}
+  .sub{color:var(--muted);margin-bottom:20px}
+  .card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:16px}
+  label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
+  input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #334155;background:#0f172a;color:var(--text)}
+  input,select{width:100%}
+  button{background:var(--accent);color:#0f172a;border:none;font-weight:600;cursor:pointer}
+  button.del{background:transparent;color:var(--danger);padding:4px 8px}
+  button.ghost{background:transparent;border:1px solid #334155;color:var(--text)}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+  .bucket h3{margin:0 0 2px;font-size:1.05rem}
+  .pct{color:var(--muted);font-size:.8rem}
+  .big{font-size:1.5rem;font-weight:700;margin:8px 0}
+  .bar{height:10px;background:#0f172a;border-radius:6px;overflow:hidden;margin:8px 0}
+  .fill{height:100%;transition:width .3s}
+  .stat{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted)}
+  .over{color:var(--danger)!important;font-weight:600}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:8px;border-bottom:1px solid #334155}
+  th{color:var(--muted);font-weight:500}
+  .paid{color:var(--ok)}
+  .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;color:#0f172a;font-weight:600}
+  .warn{background:#422006;color:#fbbf24;padding:10px;border-radius:8px;font-size:.88rem;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>💰 Bill & Budget Tracker</h1>
+  <div class="sub">Your salary split automatically into 5 buckets. Data saves on this device.</div>
+
+  <div class="card">
+    <div class="row">
+      <div><label>Monthly take-home salary ($)</label><input id="salary" type="number" min="0" step="0.01" placeholder="e.g. 4000"></div>
+      <div><label>Month</label><input id="month" type="month"></div>
+      <div><button class="ghost" id="editPct">Edit percentages</button></div>
+    </div>
+    <div id="pctEditor" style="display:none;margin-top:14px"></div>
+    <div id="pctWarn"></div>
+  </div>
+
+  <div class="grid" id="buckets"></div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Add a bill / expense</h3>
+    <div class="row">
+      <div><label>Name</label><input id="bName" placeholder="Rent, groceries, car note…"></div>
+      <div><label>Amount ($)</label><input id="bAmt" type="number" min="0" step="0.01"></div>
+      <div><label>Bucket</label><select id="bCat"></select></div>
+      <div><label>Due date</label><input id="bDue" type="date"></div>
+      <div><button id="addBill">Add</button></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin-top:0">Bills this month</h3>
+    <table><thead><tr><th>Paid</th><th>Name</th><th>Bucket</th><th>Due</th><th>Amount</th><th></th></tr></thead>
+    <tbody id="billRows"></tbody></table>
+    <div id="empty" class="sub" style="margin:12px 0 0">No bills yet — add your first one above.</div>
+  </div>
+</div>
+
+<script>
+const DEFAULT_BUCKETS = [
+  {id:"needs",  name:"Needs (rent, food, car…)",       pct:55, color:"#38bdf8"},
+  {id:"fun",    name:"Guilt-free money",                pct:5,  color:"#f472b6"},
+  {id:"debt",   name:"Debt / saving / investing",       pct:10, color:"#a78bfa"},
+  {id:"save",   name:"Savings",                         pct:15, color:"#4ade80"},
+  {id:"long",   name:"Long-term savings",               pct:15, color:"#fbbf24"}
+];
+const KEY = "billTrackerV1";
+const fmt = n => n.toLocaleString("en-US",{style:"currency",currency:"USD"});
+let state = JSON.parse(localStorage.getItem(KEY) || "null") || {buckets:DEFAULT_BUCKETS, months:{}};
+const $ = id => document.getElementById(id);
+
+const now = new Date();
+$("month").value = now.toISOString().slice(0,7);
+
+function cur(){
+  const m = $("month").value;
+  if(!state.months[m]) state.months[m] = {salary: lastSalary(), bills:[]};
+  return state.months[m];
+}
+function lastSalary(){
+  const keys = Object.keys(state.months).sort();
+  return keys.length ? state.months[keys[keys.length-1]].salary : 3200;
+}
+function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
+
+function render(){
+  const m = cur();
+  $("salary").value = m.salary || "";
+  const total = state.buckets.reduce((s,b)=>s+Number(b.pct),0);
+  $("pctWarn").innerHTML = total !== 100
+    ? `<div class="warn">Your percentages add up to ${total}%, not 100%. ${total<100 ? fmt(m.salary*(100-total)/100)+" of your salary is unassigned." : "You're allocating more than you earn."}</div>` : "";
+
+  $("buckets").innerHTML = state.buckets.map(b=>{
+    const budget = m.salary * b.pct/100;
+    const spent = m.bills.filter(x=>x.cat===b.id).reduce((s,x)=>s+x.amt,0);
+    const left = budget - spent;
+    const p = budget ? Math.min(100, spent/budget*100) : 0;
+    return `<div class="card bucket">
+      <h3>${b.name}</h3><div class="pct">${b.pct}% of salary</div>
+      <div class="big">${fmt(budget)}</div>
+      <div class="bar"><div class="fill" style="width:${p}%;background:${left<0?'var(--danger)':b.color}"></div></div>
+      <div class="stat"><span>Used ${fmt(spent)}</span><span class="${left<0?'over':''}">${left<0?'Over by '+fmt(-left):'Left '+fmt(left)}</span></div>
+    </div>`;
+  }).join("");
+
+  $("bCat").innerHTML = state.buckets.map(b=>`<option value="${b.id}">${b.name}</option>`).join("");
+
+  const rows = [...m.bills].sort((a,b)=>(a.due||"").localeCompare(b.due||""));
+  $("empty").style.display = rows.length ? "none" : "block";
+  $("billRows").innerHTML = rows.map(x=>{
+    const b = state.buckets.find(b=>b.id===x.cat) || {name:"?",color:"#999"};
+    const late = !x.paid && x.due && x.due < new Date().toISOString().slice(0,10);
+    return `<tr>
+      <td><input type="checkbox" ${x.paid?"checked":""} onchange="togglePaid('${x.id}')" style="width:auto"></td>
+      <td class="${x.paid?'paid':''}">${esc(x.name)}</td>
+      <td><span class="tag" style="background:${b.color}">${b.name.split(" (")[0]}</span></td>
+      <td class="${late?'over':''}">${x.due||"—"}${late?" (late)":""}</td>
+      <td>${fmt(x.amt)}</td>
+      <td><button class="del" onclick="delBill('${x.id}')">✕</button></td></tr>`;
+  }).join("");
+}
+function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+
+$("salary").oninput = e => { cur().salary = Number(e.target.value)||0; save(); render(); $("salary").focus(); };
+$("month").onchange = render;
+$("addBill").onclick = () => {
+  const name = $("bName").value.trim(), amt = Number($("bAmt").value);
+  if(!name || !amt){ alert("Enter a name and an amount."); return; }
+  cur().bills.push({id:Date.now().toString(36), name, amt, cat:$("bCat").value, due:$("bDue").value, paid:false});
+  $("bName").value = ""; $("bAmt").value = ""; $("bDue").value = "";
+  save(); render();
+};
+window.togglePaid = id => { const b = cur().bills.find(x=>x.id===id); b.paid=!b.paid; save(); render(); };
+window.delBill = id => { const m=cur(); m.bills = m.bills.filter(x=>x.id!==id); save(); render(); };
+
+$("editPct").onclick = () => {
+  const ed = $("pctEditor");
+  if(ed.style.display==="none"){
+    ed.style.display="block";
+    ed.innerHTML = `<div class="row">${state.buckets.map((b,i)=>`<div><label>${b.name}</label><input type="number" min="0" max="100" value="${b.pct}" data-i="${i}"></div>`).join("")}</div>`;
+    ed.querySelectorAll("input").forEach(inp=>inp.oninput=e=>{state.buckets[e.target.dataset.i].pct=Number(e.target.value)||0; save(); render();});
+  } else ed.style.display="none";
+};
+render();
+</script>
+</body>
+</html>
