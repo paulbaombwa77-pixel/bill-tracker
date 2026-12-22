@@ -5,11 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Bill & Budget Tracker</title>
 <style>
-  :root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--danger:#f87171;--ok:#4ade80}
+  :root{--bg:#0f172a;--card:#1e293b;--text:#e2e8f0;--muted:#94a3b8;--accent:#38bdf8;--danger:#f87171;--ok:#4ade80;--warn:#fbbf24}
   *{box-sizing:border-box}
   body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text)}
   .wrap{max-width:900px;margin:0 auto;padding:20px}
-  h1{margin:0 0 4px}
+  h1{margin:0 0 4px} h3{margin-top:0}
   .sub{color:var(--muted);margin-bottom:20px}
   .card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:16px}
   label{display:block;font-size:.85rem;color:var(--muted);margin-bottom:4px}
@@ -18,7 +18,7 @@
   button{background:var(--accent);color:#0f172a;border:none;font-weight:600;cursor:pointer}
   button.del{background:transparent;color:var(--danger);padding:4px 8px}
   button.ghost{background:transparent;border:1px solid #334155;color:var(--text)}
-  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;align-items:end}
+  .row{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
   .bucket h3{margin:0 0 2px;font-size:1.05rem}
   .pct{color:var(--muted);font-size:.8rem}
@@ -27,133 +27,201 @@
   .fill{height:100%;transition:width .3s}
   .stat{display:flex;justify-content:space-between;font-size:.9rem;color:var(--muted)}
   .over{color:var(--danger)!important;font-weight:600}
+  .good{color:var(--ok)!important;font-weight:600}
   table{width:100%;border-collapse:collapse;font-size:.92rem}
   th,td{text-align:left;padding:8px;border-bottom:1px solid #334155}
   th{color:var(--muted);font-weight:500}
-  .paid{color:var(--ok)}
+  .paid{color:var(--ok);text-decoration:line-through}
   .tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:.75rem;color:#0f172a;font-weight:600}
-  .warn{background:#422006;color:#fbbf24;padding:10px;border-radius:8px;font-size:.88rem;margin-top:10px}
+  .warn{background:#422006;color:var(--warn);padding:12px;border-radius:8px;font-size:.9rem;margin-top:10px;line-height:1.5}
+  .okbox{background:#052e16;color:var(--ok);padding:12px;border-radius:8px;font-size:.9rem;margin-top:10px;line-height:1.5}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .kpi{background:#0f172a;border-radius:10px;padding:12px}
+  .kpi .v{font-size:1.3rem;font-weight:700;margin-top:4px}
+  ul.tips{margin:8px 0 0;padding-left:20px;line-height:1.6}
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>💰 Bill & Budget Tracker</h1>
-  <div class="sub">Your salary split automatically into 5 buckets. Data saves on this device.</div>
+  <div class="sub">Enter your bills once — the app budgets the rest of your paycheck for you.</div>
 
   <div class="card">
     <div class="row">
-      <div><label>Monthly take-home salary ($)</label><input id="salary" type="number" min="0" step="0.01" placeholder="e.g. 4000"></div>
+      <div><label>Monthly take-home salary ($)</label><input id="salary" type="number" min="0" step="0.01"></div>
       <div><label>Month</label><input id="month" type="month"></div>
       <div><button class="ghost" id="editPct">Edit percentages</button></div>
     </div>
     <div id="pctEditor" style="display:none;margin-top:14px"></div>
-    <div id="pctWarn"></div>
+  </div>
+
+  <div class="card">
+    <h3>🧠 Your budget plan</h3>
+    <div class="kpis" id="kpis"></div>
+    <div id="advice"></div>
+    <h3 style="margin:18px 0 6px">Where your leftover money goes</h3>
+    <table><thead><tr><th>Bucket</th><th>Target</th><th>Planned</th></tr></thead><tbody id="planRows"></tbody></table>
   </div>
 
   <div class="grid" id="buckets"></div>
 
   <div class="card">
-    <h3 style="margin-top:0">Add a bill / expense</h3>
+    <h3>Add a bill / expense</h3>
     <div class="row">
-      <div><label>Name</label><input id="bName" placeholder="Rent, groceries, car note…"></div>
+      <div><label>Name</label><input id="bName" placeholder="Phone, streaming…"></div>
       <div><label>Amount ($)</label><input id="bAmt" type="number" min="0" step="0.01"></div>
       <div><label>Bucket</label><select id="bCat"></select></div>
-      <div><label>Due date</label><input id="bDue" type="date"></div>
-      <div><button id="addBill">Add</button></div>
+      <div><label>Due day (1–31)</label><input id="bDay" type="number" min="1" max="31"></div>
+      <div><label><input id="bRec" type="checkbox" checked style="width:auto"> Every month</label><button id="addBill" style="width:100%">Add</button></div>
     </div>
   </div>
 
   <div class="card">
-    <h3 style="margin-top:0">Bills this month</h3>
+    <h3>Bills this month</h3>
     <table><thead><tr><th>Paid</th><th>Name</th><th>Bucket</th><th>Due</th><th>Amount</th><th></th></tr></thead>
     <tbody id="billRows"></tbody></table>
-    <div id="empty" class="sub" style="margin:12px 0 0">No bills yet — add your first one above.</div>
+    <div id="empty" class="sub" style="margin:12px 0 0">No bills yet.</div>
   </div>
 </div>
 
 <script>
 const DEFAULT_BUCKETS = [
-  {id:"needs",  name:"Needs (rent, food, car…)",       pct:55, color:"#38bdf8"},
-  {id:"fun",    name:"Guilt-free money",                pct:5,  color:"#f472b6"},
-  {id:"debt",   name:"Debt / saving / investing",       pct:10, color:"#a78bfa"},
-  {id:"save",   name:"Savings",                         pct:15, color:"#4ade80"},
-  {id:"long",   name:"Long-term savings",               pct:15, color:"#fbbf24"}
+  {id:"needs", name:"Needs (rent, food, car…)",  pct:55, color:"#38bdf8"},
+  {id:"fun",   name:"Guilt-free money",           pct:5,  color:"#f472b6"},
+  {id:"debt",  name:"Debt / saving / investing",  pct:10, color:"#a78bfa"},
+  {id:"save",  name:"Savings",                    pct:15, color:"#4ade80"},
+  {id:"long",  name:"Long-term savings",          pct:15, color:"#fbbf24"}
 ];
-const KEY = "billTrackerV1";
+const DEFAULT_RECURRING = [
+  {name:"Rent",        amt:1200, cat:"needs", day:1},
+  {name:"Car note",    amt:615,  cat:"needs", day:5},
+  {name:"Insurance",   amt:250,  cat:"needs", day:10},
+  {name:"Food",        amt:300,  cat:"needs", day:null},
+  {name:"Gas",         amt:300,  cat:"needs", day:null},
+  {name:"Electricity", amt:200,  cat:"needs", day:15},
+  {name:"WiFi",        amt:80,   cat:"needs", day:20}
+];
+const KEY = "billTrackerV2";
 const fmt = n => n.toLocaleString("en-US",{style:"currency",currency:"USD"});
-let state = JSON.parse(localStorage.getItem(KEY) || "null") || {buckets:DEFAULT_BUCKETS, months:{}};
+const uid = () => Math.random().toString(36).slice(2,9);
 const $ = id => document.getElementById(id);
+let state = JSON.parse(localStorage.getItem(KEY) || "null") ||
+  {salary:3200, buckets:DEFAULT_BUCKETS, recurring:DEFAULT_RECURRING.map(r=>({...r,id:uid()})), months:{}};
+function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
 
-const now = new Date();
-$("month").value = now.toISOString().slice(0,7);
+$("month").value = new Date().toISOString().slice(0,7);
 
 function cur(){
   const m = $("month").value;
-  if(!state.months[m]) state.months[m] = {salary: lastSalary(), bills:[]};
+  if(!state.months[m]){
+    state.months[m] = {bills: state.recurring.map(r=>({id:uid(), rid:r.id, name:r.name, amt:r.amt, cat:r.cat,
+      due: r.day ? m+"-"+String(Math.min(r.day,28)).padStart(2,"0") : "", paid:false}))};
+    save();
+  }
   return state.months[m];
 }
-function lastSalary(){
-  const keys = Object.keys(state.months).sort();
-  return keys.length ? state.months[keys[keys.length-1]].salary : 3200;
-}
-function save(){ localStorage.setItem(KEY, JSON.stringify(state)); }
 
 function render(){
-  const m = cur();
-  $("salary").value = m.salary || "";
-  const total = state.buckets.reduce((s,b)=>s+Number(b.pct),0);
-  $("pctWarn").innerHTML = total !== 100
-    ? `<div class="warn">Your percentages add up to ${total}%, not 100%. ${total<100 ? fmt(m.salary*(100-total)/100)+" of your salary is unassigned." : "You're allocating more than you earn."}</div>` : "";
+  const m = cur(), S = state.salary;
+  $("salary").value = S || "";
+  const B = state.buckets;
+  const spentBy = id => m.bills.filter(x=>x.cat===id).reduce((s,x)=>s+x.amt,0);
+  const billsTotal = m.bills.reduce((s,x)=>s+x.amt,0);
+  const needsTarget = S * (B.find(b=>b.id==="needs")?.pct||0)/100;
+  const needsSpent = spentBy("needs");
+  const nonNeedSpent = billsTotal - needsSpent;
+  const leftover = S - billsTotal;
+  const unpaid = m.bills.filter(x=>!x.paid).reduce((s,x)=>s+x.amt,0);
 
-  $("buckets").innerHTML = state.buckets.map(b=>{
-    const budget = m.salary * b.pct/100;
-    const spent = m.bills.filter(x=>x.cat===b.id).reduce((s,x)=>s+x.amt,0);
-    const left = budget - spent;
-    const p = budget ? Math.min(100, spent/budget*100) : 0;
-    return `<div class="card bucket">
-      <h3>${b.name}</h3><div class="pct">${b.pct}% of salary</div>
-      <div class="big">${fmt(budget)}</div>
-      <div class="bar"><div class="fill" style="width:${p}%;background:${left<0?'var(--danger)':b.color}"></div></div>
-      <div class="stat"><span>Used ${fmt(spent)}</span><span class="${left<0?'over':''}">${left<0?'Over by '+fmt(-left):'Left '+fmt(left)}</span></div>
-    </div>`;
+  $("kpis").innerHTML = `
+    <div class="kpi"><label>Salary</label><div class="v">${fmt(S)}</div></div>
+    <div class="kpi"><label>All bills</label><div class="v">${fmt(billsTotal)}</div></div>
+    <div class="kpi"><label>Left after bills</label><div class="v ${leftover<0?'over':'good'}">${fmt(leftover)}</div></div>
+    <div class="kpi"><label>Still to pay</label><div class="v">${fmt(unpaid)}</div></div>`;
+
+  const others = B.filter(b=>b.id!=="needs");
+  const otherPct = others.reduce((s,b)=>s+b.pct,0) || 1;
+  const free = Math.max(0, leftover);
+  $("planRows").innerHTML = others.map(b=>{
+    const target = S*b.pct/100, planned = free*b.pct/otherPct;
+    return `<tr><td><span class="tag" style="background:${b.color}">${b.name}</span></td><td>${fmt(target)}</td>
+      <td class="${planned<target-0.5?'over':'good'}">${fmt(planned)}</td></tr>`;
   }).join("");
 
-  $("bCat").innerHTML = state.buckets.map(b=>`<option value="${b.id}">${b.name}</option>`).join("");
+  let adv = "";
+  const total = B.reduce((s,b)=>s+b.pct,0);
+  if(total!==100) adv += `<div class="warn">Your percentages add up to ${total}%, not 100%.</div>`;
+  if(leftover<0){
+    adv += `<div class="warn">⚠️ Your bills are <b>${fmt(-leftover)}</b> more than your salary. Something has to be cut before you can save.</div>`;
+  } else if(needsSpent > needsTarget){
+    const over = needsSpent-needsTarget;
+    const big = m.bills.filter(x=>x.cat==="needs").sort((a,b)=>b.amt-a.amt).slice(0,3);
+    adv += `<div class="warn">Your needs are <b>${fmt(needsSpent)}</b> — that's <b>${Math.round(needsSpent/S*100)}%</b> of your pay, over your 55% target of ${fmt(needsTarget)} by <b>${fmt(over)}</b>.
+      So the app splits the <b>${fmt(free)}</b> you have left using your same ratios (shown below), instead of the full targets.
+      <ul class="tips">
+        <li>Biggest needs: ${big.map(x=>`${esc(x.name)} ${fmt(x.amt)} (${Math.round(x.amt/S*100)}%)`).join(", ")}.</li>
+        <li>Every ${fmt(100)} you cut from needs adds ${fmt(100)} a month to savings.</li>
+        <li>To hit 55% on your current pay you'd need to cut ${fmt(over)}, or earn about ${fmt(needsSpent/0.55)} a month.</li>
+      </ul></div>`;
+  } else {
+    adv += `<div class="okbox">✅ Your needs are ${Math.round(needsSpent/S*100)}% of your pay — within your 55% target. ${fmt(needsTarget-needsSpent)} of the needs budget is unused.</div>`;
+  }
+  if(nonNeedSpent>0) adv += `<div class="sub" style="margin:10px 0 0">Spending already logged in other buckets: ${fmt(nonNeedSpent)} (included in "All bills").</div>`;
+  $("advice").innerHTML = adv;
 
-  const rows = [...m.bills].sort((a,b)=>(a.due||"").localeCompare(b.due||""));
+  $("buckets").innerHTML = B.map(b=>{
+    const budget = b.id==="needs" ? needsTarget : free*b.pct/otherPct;
+    const spent = spentBy(b.id), left = budget-spent;
+    const p = budget ? Math.min(100, spent/budget*100) : (spent?100:0);
+    return `<div class="card bucket"><h3>${b.name}</h3>
+      <div class="pct">${b.id==="needs"?b.pct+"% target":"Planned from leftover"}</div>
+      <div class="big">${fmt(budget)}</div>
+      <div class="bar"><div class="fill" style="width:${p}%;background:${left<0?'var(--danger)':b.color}"></div></div>
+      <div class="stat"><span>Used ${fmt(spent)}</span><span class="${left<0?'over':''}">${left<0?'Over by '+fmt(-left):'Left '+fmt(left)}</span></div></div>`;
+  }).join("");
+
+  $("bCat").innerHTML = B.map(b=>`<option value="${b.id}">${b.name}</option>`).join("");
+
+  const rows = [...m.bills].sort((a,b)=>(a.due||"9").localeCompare(b.due||"9"));
   $("empty").style.display = rows.length ? "none" : "block";
+  const today = new Date().toISOString().slice(0,10);
   $("billRows").innerHTML = rows.map(x=>{
-    const b = state.buckets.find(b=>b.id===x.cat) || {name:"?",color:"#999"};
-    const late = !x.paid && x.due && x.due < new Date().toISOString().slice(0,10);
+    const b = B.find(b=>b.id===x.cat) || {name:"?",color:"#999"};
+    const late = !x.paid && x.due && x.due < today;
     return `<tr>
       <td><input type="checkbox" ${x.paid?"checked":""} onchange="togglePaid('${x.id}')" style="width:auto"></td>
-      <td class="${x.paid?'paid':''}">${esc(x.name)}</td>
+      <td class="${x.paid?'paid':''}">${esc(x.name)}${x.rid?' 🔁':''}</td>
       <td><span class="tag" style="background:${b.color}">${b.name.split(" (")[0]}</span></td>
-      <td class="${late?'over':''}">${x.due||"—"}${late?" (late)":""}</td>
-      <td>${fmt(x.amt)}</td>
+      <td class="${late?'over':''}">${x.due?x.due.slice(5):"Anytime"}${late?" (late)":""}</td>
+      <td><input type="number" value="${x.amt}" style="width:90px;padding:6px" onchange="setAmt('${x.id}',this.value)"></td>
       <td><button class="del" onclick="delBill('${x.id}')">✕</button></td></tr>`;
   }).join("");
 }
-function esc(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 
-$("salary").oninput = e => { cur().salary = Number(e.target.value)||0; save(); render(); $("salary").focus(); };
+$("salary").onchange = e => { state.salary = Number(e.target.value)||0; save(); render(); };
 $("month").onchange = render;
 $("addBill").onclick = () => {
-  const name = $("bName").value.trim(), amt = Number($("bAmt").value);
+  const name=$("bName").value.trim(), amt=Number($("bAmt").value), cat=$("bCat").value, day=Number($("bDay").value)||null;
   if(!name || !amt){ alert("Enter a name and an amount."); return; }
-  cur().bills.push({id:Date.now().toString(36), name, amt, cat:$("bCat").value, due:$("bDue").value, paid:false});
-  $("bName").value = ""; $("bAmt").value = ""; $("bDue").value = "";
+  const m=$("month").value; let rid=null;
+  if($("bRec").checked){ rid=uid(); state.recurring.push({id:rid,name,amt,cat,day}); }
+  cur().bills.push({id:uid(), rid, name, amt, cat, due: day? m+"-"+String(Math.min(day,28)).padStart(2,"0"):"", paid:false});
+  $("bName").value=""; $("bAmt").value=""; $("bDay").value="";
   save(); render();
 };
-window.togglePaid = id => { const b = cur().bills.find(x=>x.id===id); b.paid=!b.paid; save(); render(); };
-window.delBill = id => { const m=cur(); m.bills = m.bills.filter(x=>x.id!==id); save(); render(); };
-
+window.togglePaid = id => { const b=cur().bills.find(x=>x.id===id); b.paid=!b.paid; save(); render(); };
+window.setAmt = (id,v) => { const b=cur().bills.find(x=>x.id===id); b.amt=Number(v)||0;
+  const r=state.recurring.find(r=>r.id===b.rid); if(r) r.amt=b.amt; save(); render(); };
+window.delBill = id => { const m=cur(); const b=m.bills.find(x=>x.id===id);
+  if(b.rid && confirm("Stop this bill in future months too?")) state.recurring=state.recurring.filter(r=>r.id!==b.rid);
+  m.bills=m.bills.filter(x=>x.id!==id); save(); render(); };
 $("editPct").onclick = () => {
-  const ed = $("pctEditor");
+  const ed=$("pctEditor");
   if(ed.style.display==="none"){
     ed.style.display="block";
-    ed.innerHTML = `<div class="row">${state.buckets.map((b,i)=>`<div><label>${b.name}</label><input type="number" min="0" max="100" value="${b.pct}" data-i="${i}"></div>`).join("")}</div>`;
-    ed.querySelectorAll("input").forEach(inp=>inp.oninput=e=>{state.buckets[e.target.dataset.i].pct=Number(e.target.value)||0; save(); render();});
+    ed.innerHTML=`<div class="row">${state.buckets.map((b,i)=>`<div><label>${b.name}</label><input type="number" min="0" max="100" value="${b.pct}" data-i="${i}"></div>`).join("")}</div>`;
+    ed.querySelectorAll("input").forEach(inp=>inp.onchange=e=>{state.buckets[e.target.dataset.i].pct=Number(e.target.value)||0; save(); render();});
   } else ed.style.display="none";
 };
 render();
